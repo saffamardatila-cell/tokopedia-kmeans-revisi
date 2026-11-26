@@ -22,7 +22,7 @@ class AppTests(unittest.TestCase):
         app = AppTest.from_file(str(APP)).run()
         self.assertFalse(app.exception, [e.message for e in app.exception])
         self.assertTrue(app.radio and app.radio[0].value == "Hasil Skripsi")
-        self.assertEqual([metric.value for metric in app.metric], ["6.316", "5.955", "6", "0,016276"])
+        self.assertEqual([metric.value for metric in app.metric], ["6.316", "5.955", "361", "6", "0,016276"])
         self.assertFalse(app.get("file_uploader"))
         tables = [element.value for element in app.dataframe]
         distribution = next(table for table in tables if "Tema" in table.columns)
