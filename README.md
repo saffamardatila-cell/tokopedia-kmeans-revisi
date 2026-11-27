@@ -15,7 +15,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Untuk CSV penelitian, jalankan hanya di komputer sendiri: `DAFFA_ALLOW_PRIVATE_CSV=1 python -m streamlit run app.py --server.address=127.0.0.1`. Di Windows CMD, jalankan `set DAFFA_ALLOW_PRIVATE_CSV=1` sebelum perintah Streamlit. Jangan set opsi ini di Cloud. Pengecekan berkas dikenal dan nama kolom identitas di dasbor publik berjalan setelah unggahan diterima, bukan jaminan penyaringan informasi pribadi dalam teks.
+Untuk hitung ulang CSV penelitian, pakai Python 3.10–3.12 (scikit-learn 1.6.1) di komputer sendiri: `DAFFA_ALLOW_PRIVATE_CSV=1 python -m streamlit run app.py --server.address=127.0.0.1`. Di Windows CMD, jalankan `set DAFFA_ALLOW_PRIVATE_CSV=1` sebelum perintah Streamlit. Jangan set opsi ini di Cloud. Untuk memperlihatkan angka acuan, buka **Hasil Skripsi**, bukan hasil hitung ulang Cloud. Pengecekan berkas dikenal dan nama kolom identitas di dasbor publik berjalan setelah unggahan diterima, bukan jaminan penyaringan informasi pribadi dalam teks.
 
 Di Streamlit Community Cloud, gunakan `app.py` sebagai entry point; tidak perlu secrets atau dataset. Simpan `hasil_skripsi.json` dan `preprocessing.py` di samping `app.py`.
 

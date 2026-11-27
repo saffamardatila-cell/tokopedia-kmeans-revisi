@@ -58,6 +58,18 @@ def pct(n, total):
     return n / total * 100 if total else 0
 
 
+def chart(frame, x, y, *, line=False, height=180, group=None, target=st):
+    # Inline small aggregate datasets; avoid named-data races on chart reruns.
+    fields = {"x": {"field": x, "type": "ordinal", "sort": None},
+              "y": {"field": y, "type": "quantitative"}}
+    if group:
+        fields["color"] = {"field": group, "type": "nominal"}
+        fields["xOffset"] = {"field": group, "type": "nominal"}
+    target.vega_lite_chart(spec={"data": {"values": frame.to_dict("records")}, "height": height,
+                                 "mark": {"type": "line", "point": True, "tooltip": True} if line else {"type": "bar", "tooltip": True},
+                                 "encoding": fields}, use_container_width=True)
+
+
 def read_csv(uploaded):
     content = uploaded.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
@@ -138,7 +150,7 @@ def show_thesis():
                     {"Rating": rating_labels.get(s, s), "Jumlah": v, "Persentase (%)": pct(v, total)}
                     for s, v in sorted(dist.items(), key=lambda x: int(x[0]))
                 ])
-                st.bar_chart(rdf, x="Rating", y="Jumlah", height=200)
+                chart(rdf, 'Rating', 'Jumlah', height=200)
                 st.dataframe(rdf, hide_index=True, column_config={"Persentase (%)": st.column_config.NumberColumn(format="%.2f")})
             else:
                 st.info("Data rating tidak tersedia.")
@@ -160,7 +172,7 @@ def show_thesis():
     distribution = pd.DataFrame(summary["clusters"]).rename(columns={"id": "Klaster", "theme": "Tema", "count": "Jumlah ulasan"})
     distribution["Persentase (%)"] = distribution["Jumlah ulasan"] / clean * 100
     st.subheader(f"Distribusi klaster · K = {k}")
-    st.bar_chart(distribution.assign(Klaster=distribution["Klaster"].astype(str)), x="Klaster", y="Jumlah ulasan", height=180)
+    chart(distribution, 'Klaster', 'Jumlah ulasan')
     st.dataframe(distribution, hide_index=True, height=247, column_order=["Klaster", "Tema", "Jumlah ulasan", "Persentase (%)"],
                  column_config={"Persentase (%)": st.column_config.NumberColumn(format="%.2f")})
 
@@ -172,9 +184,9 @@ def show_thesis():
     })
     left, right = st.columns(2)
     left.caption('Silhouette · lebih tinggi menandakan pemisahan yang lebih baik')
-    left.line_chart(evaluation.set_index('K')['Silhouette'], height=180)
+    chart(evaluation, 'K', 'Silhouette', line=True, target=left)
     right.caption('WCSS · cenderung turun saat K bertambah')
-    right.line_chart(evaluation.set_index('K')['WCSS'], height=180)
+    chart(evaluation, 'K', 'WCSS', line=True, target=right)
 
     partitions = summary.get('partitions')
     if partitions:
@@ -204,7 +216,7 @@ def show_saved_evaluation(partitions, evaluation, total, baseline_k):
     cluster = st.selectbox('Lihat distribusi rating klaster', [r['id'] for r in source], key='saved-cluster')
     row = next(r for r in source if r['id'] == cluster)
     ratings = pd.DataFrame({'Rating': [f'Bintang {i}' for i in range(1, 6)], 'Jumlah': row['ratings']})
-    st.bar_chart(ratings, x='Rating', y='Jumlah', height=170)
+    chart(ratings, 'Rating', 'Jumlah', height=170)
     st.caption('Rating berasal dari kolom bintang asli. Bukan label sentimen. Silhouette negatif menghitung anggota dengan koefisien di bawah nol.')
 
 
@@ -218,7 +230,8 @@ def show_ratings(df, kept, columns):
     after = valid.loc[kept].value_counts().reindex(range(1, 6), fill_value=0)
     with st.expander('Rating pada CSV yang dibuka'):
         counts = pd.DataFrame({'Rating': range(1, 6), 'Semua baris': before.tolist(), 'Baris dipakai': after.tolist()})
-        st.bar_chart(counts.assign(Rating=counts['Rating'].astype(str)), x='Rating', y=['Semua baris', 'Baris dipakai'], stack=False, height=165)
+        plot = counts.melt(id_vars='Rating', var_name='Cakupan', value_name='Jumlah')
+        chart(plot, 'Rating', 'Jumlah', group='Cakupan', height=165)
         st.dataframe(counts, hide_index=True)
         st.caption(f'Rating kosong atau bukan bilangan bulat 1–5: {int(valid.isna().sum())} baris. Bintang bukan label sentimen.')
 
@@ -240,7 +253,7 @@ def show_saved_labels(df, columns):
         return
     table = pd.DataFrame({'Klaster CSV': counts.index, 'Jumlah ulasan': counts.values})
     table['Persentase (%)'] = table['Jumlah ulasan'] / len(labels) * 100
-    st.bar_chart(table.assign(**{'Klaster CSV': table['Klaster CSV'].astype(str)}), x='Klaster CSV', y='Jumlah ulasan')
+    chart(table, 'Klaster CSV', 'Jumlah ulasan')
     st.dataframe(table, hide_index=True)
     show_ratings(df, labels.index.tolist(), columns)
     st.download_button('Unduh distribusi label (CSV)', table.to_csv(index=False), 'distribusi_label.csv', 'text/csv', on_click='ignore')
@@ -249,6 +262,8 @@ def show_saved_labels(df, columns):
 def show_exploration():
     st.header('Eksplorasi CSV')
     st.caption('Percobaan terpisah. CSV mentah mengikuti urutan skripsi dengan Sastrawi. Hasil baru tidak mengganti Hasil Skripsi.')
+    if sklearn_version != '1.6.1':
+        st.caption(f'Skripsi memakai scikit-learn 1.6.1. Runtime ini memakai {sklearn_version}; hitung ulang bisa menghasilkan klaster dan skor berbeda walaupun langkahnya sama.')
     st.warning('Pakai demo atau CSV tanpa data pribadi. Jangan unggah ulasan penelitian ke layanan publik. Untuk berkas asli, jalankan secara lokal.')
     demo = st.toggle('Pakai CSV demo sintetis')
     uploaded = None if demo else st.file_uploader('Unggah CSV ulasan', type=['csv'], help='UTF-8, pemisah koma; 2 MB, 6.500 baris, 40 kolom, 8.000 karakter per sel.')
@@ -349,7 +364,7 @@ def show_exploration():
     if scores is not None:
         grouped['Rata-rata Silhouette'] = pd.Series(scores).groupby(labels).mean().reindex(count.index).to_numpy()
         grouped['Silhouette negatif'] = pd.Series(scores < 0).groupby(labels).sum().reindex(count.index).to_numpy()
-    st.bar_chart(grouped.assign(Klaster=grouped['Klaster'].astype(str)), x='Klaster', y='Jumlah ulasan', height=200)
+    chart(grouped, 'Klaster', 'Jumlah ulasan', height=200)
     st.dataframe(grouped, hide_index=True)
     terms = vectorizer.get_feature_names_out()
     result = pd.DataFrame({'Rekaman': [i + 1 for i in indices], 'Teks bersih': texts, 'Klaster baru': labels})
