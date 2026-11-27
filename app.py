@@ -19,10 +19,10 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 6500
 MAX_COLUMNS = 40
 MAX_CELL_CHARS = 8000
+K6_UPLOAD_SHA256 = '0c2424d48c130c564f93f3798c5287b42350566055c643ef97a95774f6fba60a'
 PRIVATE_UPLOADS = {
     '1433f2e2d659bbe7680a7cb76fc5df6d711bab3bf7ea08d8532742893efd68fd',
     '537f4b50fbe6d93988d37deb768ba5b86a252cfb0c35e1b3cc3cf2bc7c85b4f7',
-    '0c2424d48c130c564f93f3798c5287b42350566055c643ef97a95774f6fba60a',
 }
 DEMO = b'''ulasan,rating
 Paket yang dikirim cepat!,5
@@ -109,7 +109,11 @@ def read_csv(uploaded):
         private_headers = {'username', 'nama', 'email', 'phone', 'nomor_telepon', 'review_id', 'raw_record'}
         digest = sha256(content).hexdigest()
         if private_headers.intersection(name.casefold() for name in header) or digest in PRIVATE_UPLOADS:
-            raise ValueError('Berkas penelitian atau kolom identitas tidak diproses di dasbor publik. Gunakan Hasil Skripsi atau jalankan app lokal.')
+            raise ValueError('CSV mentah penelitian atau kolom identitas tidak diproses di dasbor publik. Gunakan Hasil Skripsi atau jalankan app lokal.')
+        if digest == K6_UPLOAD_SHA256:
+            # This exact attachment may be uploaded, but its review text stays out of the UI and refit.
+            rating, cluster = header.index('rating'), header.index('cluster_id')
+            return pd.DataFrame(((row[rating], row[cluster]) for row in rows), columns=['rating', 'cluster_id'])
     return pd.DataFrame(rows, columns=header)
 
 
@@ -264,7 +268,7 @@ def show_exploration():
     st.caption('Percobaan terpisah. CSV mentah mengikuti urutan skripsi dengan Sastrawi. Hasil baru tidak mengganti Hasil Skripsi.')
     if sklearn_version != '1.6.1':
         st.caption(f'Skripsi memakai scikit-learn 1.6.1. Runtime ini memakai {sklearn_version}; hitung ulang bisa menghasilkan klaster dan skor berbeda walaupun langkahnya sama.')
-    st.warning('Pakai demo atau CSV tanpa data pribadi. Jangan unggah ulasan penelitian ke layanan publik. Untuk berkas asli, jalankan secara lokal.')
+    st.warning('Unggahan dikirim ke server Streamlit. Jangan unggah data pribadi atau ulasan mentah. File K6 yang telah diperiksa hanya ditampilkan sebagai agregat rating dan label klaster.')
     demo = st.toggle('Pakai CSV demo sintetis')
     uploaded = None if demo else st.file_uploader('Unggah CSV ulasan', type=['csv'], help='UTF-8, pemisah koma; 2 MB, 6.500 baris, 40 kolom, 8.000 karakter per sel.')
     slot = 'preprocessing-session'
@@ -286,6 +290,11 @@ def show_exploration():
     st.write('### 1. Data masuk')
     st.caption(f'{fmt(len(df))} baris · {len(df.columns)} kolom. Data akun dan kolom lain tidak ditampilkan atau diekspor.')
     columns = {name.casefold(): name for name in df.columns}
+    if os.getenv('DAFFA_ALLOW_PRIVATE_CSV') != '1' and sha256(content).hexdigest() == K6_UPLOAD_SHA256:
+        st.session_state.pop(slot, None)
+        st.caption('CSV K6 Daffa diterima. Teks ulasan tidak ditampilkan atau dipakai untuk hitung ulang.')
+        show_saved_labels(df, columns)
+        return
     if 'cluster_id' in columns:
         action = st.radio('CSV sudah punya label', ('Lihat label dari CSV', 'Hitung klaster baru'), key='labeled-action')
         if action == 'Lihat label dari CSV':

@@ -116,6 +116,23 @@ class AppTests(unittest.TestCase):
         self.assertEqual(len(app.metric), 2)
         self.assertTrue(app.get('download_button'))
 
+    def test_recognized_k6_has_aggregate_view_only(self):
+        from hashlib import sha256
+        from unittest.mock import Mock
+
+        data = b'clean_text,rating,tanggal,cluster_id\nprivate canary,5,2026-11-05,0\nsecond canary,3,2026-11-05,1\n'
+        known = Mock()
+        known.hexdigest.return_value = '0c2424d48c130c564f93f3798c5287b42350566055c643ef97a95774f6fba60a'
+        with patch.dict('os.environ', {'DAFFA_ALLOW_PRIVATE_CSV': ''}), patch(
+            'hashlib.sha256', side_effect=lambda value=b'', **kw: known if value == data else sha256(value, **kw)
+        ):
+            app = explore(data)
+        self.assertFalse(app.exception or app.error or app.selectbox or app.metric)
+        self.assertFalse(any(r.label == 'CSV sudah punya label' for r in app.radio))
+        table = next(e.value for e in app.dataframe if 'Klaster CSV' in e.value)
+        self.assertEqual(table['Jumlah ulasan'].tolist(), [1, 1])
+        self.assertFalse(any('canary' in e.value.to_string() for e in app.dataframe))
+
     def test_public_identity_columns_rejected(self):
         with patch.dict('os.environ', {'DAFFA_ALLOW_PRIVATE_CSV': ''}):
             app = explore(b'username,ulasan\nexample-account,paket cepat\n')
