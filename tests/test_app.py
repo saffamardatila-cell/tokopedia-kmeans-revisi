@@ -116,22 +116,40 @@ class AppTests(unittest.TestCase):
         self.assertEqual(len(app.metric), 2)
         self.assertTrue(app.get('download_button'))
 
-    def test_recognized_k6_has_aggregate_view_only(self):
+    def test_recognized_k6_refits_without_exposing_text(self):
         from hashlib import sha256
         from unittest.mock import Mock
 
-        data = b'clean_text,rating,tanggal,cluster_id\nprivate canary,5,2026-11-05,0\nsecond canary,3,2026-11-05,1\n'
+        data = (b'clean_text,rating,tanggal,cluster_id\nprivate canary,5,2026-11-05,0\n'
+                b'private model,4,2026-11-05,0\nsecond parcel,3,2026-11-05,1\n'
+                b'second cargo,2,2026-11-05,1\n')
         known = Mock()
         known.hexdigest.return_value = '0c2424d48c130c564f93f3798c5287b42350566055c643ef97a95774f6fba60a'
         with patch.dict('os.environ', {'DAFFA_ALLOW_PRIVATE_CSV': ''}), patch(
             'hashlib.sha256', side_effect=lambda value=b'', **kw: known if value == data else sha256(value, **kw)
-        ):
-            app = explore(data)
-        self.assertFalse(app.exception or app.error or app.selectbox or app.metric)
-        self.assertFalse(any(r.label == 'CSV sudah punya label' for r in app.radio))
-        table = next(e.value for e in app.dataframe if 'Klaster CSV' in e.value)
-        self.assertEqual(table['Jumlah ulasan'].tolist(), [1, 1])
+        ), patch('streamlit.file_uploader', side_effect=lambda *a, **kw: io.BytesIO(data)):
+            app = AppTest.from_file(str(APP)).run()
+            app.radio[0].set_value('Eksplorasi CSV').run()
+            self.assertFalse(app.exception or app.error or app.selectbox)
+            self.assertIn('Total data: 4, K = 3', app.success[0].value)
+            self.assertEqual(app.radio(key='k6-action').value, 'Hitung klaster baru')
+            app.radio(key='k6-action').set_value('Lihat label dari CSV').run()
+            self.assertFalse(app.exception or app.error or app.metric)
+            table = next(e.value for e in app.dataframe if 'Klaster CSV' in e.value)
+            self.assertEqual(table['Jumlah ulasan'].tolist(), [2, 2])
+            app.radio(key='k6-action').set_value('Hitung klaster baru').run()
+            self.assertFalse(app.exception or app.error or app.selectbox)
+            app.slider(key='k6-refit-k').set_value(2).run()
+        self.assertEqual([m.label for m in app.metric], ['WCSS (inertia)', 'Silhouette (Euclidean)'])
+        self.assertIn('Total data: 4, K = 2', app.success[0].value)
+        self.assertTrue(any('8 token masuk kosakata TF-IDF' in c.value for c in app.caption))
+        table = next(e.value for e in app.dataframe if 'Rata-rata Silhouette' in e.value)
+        self.assertEqual(table['Jumlah ulasan'].tolist(), [2, 2])
+        self.assertAlmostEqual((table['Jumlah ulasan'] * table['Rata-rata Silhouette']).sum() / 4,
+                               float(app.metric[1].value), places=4)
+        self.assertTrue(app.get('download_button'))
         self.assertFalse(any('canary' in e.value.to_string() for e in app.dataframe))
+        self.assertFalse(any('canary' in e.value for e in app.markdown))
 
     def test_public_identity_columns_rejected(self):
         with patch.dict('os.environ', {'DAFFA_ALLOW_PRIVATE_CSV': ''}):
