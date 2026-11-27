@@ -1,21 +1,46 @@
 import csv
 import io
 import json
-import re
-import string
+import os
+from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from sklearn import config_context
+from sklearn import __version__ as sklearn_version, config_context
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics import calinski_harabasz_score, davies_bouldin_score, silhouette_score
+from sklearn.metrics import silhouette_samples
+from threadpoolctl import threadpool_limits
+
+from preprocessing import DROPS, KEPT, MISSING, prepare_raw
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 6500
 MAX_COLUMNS = 40
 MAX_CELL_CHARS = 8000
+PRIVATE_UPLOADS = {
+    '1433f2e2d659bbe7680a7cb76fc5df6d711bab3bf7ea08d8532742893efd68fd',
+    '537f4b50fbe6d93988d37deb768ba5b86a252cfb0c35e1b3cc3cf2bc7c85b4f7',
+    '0c2424d48c130c564f93f3798c5287b42350566055c643ef97a95774f6fba60a',
+}
+DEMO = b'''ulasan,rating
+Paket yang dikirim cepat!,5
+Pengiriman paket tepat waktu,5
+Kurir paket datang cepat,4
+Barang diterima aman,5
+Promo diskon belanja menarik,4
+Diskon belanja hemat,4
+Voucher promo mudah dipakai,5
+Kupon diskon belanja gagal,3
+Aplikasi mengalami gangguan login,1
+Gagal masuk akun aplikasi,1
+Akun aplikasi sering keluar,2
+Gangguan login aplikasi berulang,2
+Paket yang dikirim cepat!,5
+Barang,3
+!!!,1
+'''
 
 
 def load_summary():
@@ -68,6 +93,11 @@ def read_csv(uploaded):
         raise ValueError("Berkas tidak bisa dibaca: format CSV tidak valid. Periksa kutip dan pemisah koma.") from None
     if not rows:
         raise ValueError(empty)
+    if os.getenv('DAFFA_ALLOW_PRIVATE_CSV') != '1':
+        private_headers = {'username', 'nama', 'email', 'phone', 'nomor_telepon', 'review_id', 'raw_record'}
+        digest = sha256(content).hexdigest()
+        if private_headers.intersection(name.casefold() for name in header) or digest in PRIVATE_UPLOADS:
+            raise ValueError('Berkas penelitian atau kolom identitas tidak diproses di dasbor publik. Gunakan Hasil Skripsi atau jalankan app lokal.')
     return pd.DataFrame(rows, columns=header)
 
 
@@ -140,135 +170,200 @@ def show_thesis():
         "WCSS": st.column_config.NumberColumn(format="%.2f"),
         "Silhouette": st.column_config.NumberColumn(format="%.6f"),
     })
-    st.line_chart(evaluation, x="K", y="Silhouette", height=200)
+    left, right = st.columns(2)
+    left.caption('Silhouette · lebih tinggi menandakan pemisahan yang lebih baik')
+    left.line_chart(evaluation.set_index('K')['Silhouette'], height=180)
+    right.caption('WCSS · cenderung turun saat K bertambah')
+    right.line_chart(evaluation.set_index('K')['WCSS'], height=180)
+
+    partitions = summary.get('partitions')
+    if partitions:
+        show_saved_evaluation(partitions, evaluation, clean, k)
+        st.caption(f"Sumber agregat: run {summary['run_id']}. Tanggal ulasan: {summary['date_range']['start']} sampai {summary['date_range']['end']}, bukan tanggal pengambilan.")
+
+
+def show_saved_evaluation(partitions, evaluation, total, baseline_k):
+    st.subheader('Evaluasi per klaster · hasil tersimpan')
+    keys = sorted(map(int, partitions))
+    selected = st.selectbox('Lihat pembagian klaster untuk K', keys, index=keys.index(baseline_k), key='saved-k')
+    source = partitions[str(selected)]
+    score = evaluation.loc[evaluation['K'] == selected].iloc[0]
+    st.caption(f"K = {selected}: WCSS {score['WCSS']:.2f} · Silhouette {score['Silhouette']:.6f}. Pilihan ini hanya mengubah tampilan, bukan pilihan K penelitian.")
+    if 3 in keys:
+        s3 = evaluation.loc[evaluation['K'] == 3, 'Silhouette'].iloc[0]
+        best = evaluation.loc[evaluation['Silhouette'].idxmax()]
+        st.caption(f"K = 3 memberi tiga grup dengan Silhouette {s3:.6f}. Nilai tertinggi dalam K yang diuji adalah {best['Silhouette']:.6f} pada K = {int(best['K'])}. K = 3 tidak unggul menurut Silhouette; bila dipilih karena tiga grup lebih praktis, jelaskan alasannya terpisah.")
+    detail = pd.DataFrame({'Klaster': [r['id'] for r in source], 'Jumlah ulasan': [r['count'] for r in source],
+                           'Rata-rata Silhouette': [r['silhouette_mean'] for r in source],
+                           'Silhouette negatif': [r['negative'] for r in source],
+                           'Kata berbobot': [', '.join(r['terms']) for r in source]})
+    detail['Persentase (%)'] = detail['Jumlah ulasan'] / total * 100
+    st.dataframe(detail, hide_index=True, column_config={'Rata-rata Silhouette': st.column_config.NumberColumn(format='%.6f'),
+                                                       'Persentase (%)': st.column_config.NumberColumn(format='%.2f')})
+    st.download_button('Unduh evaluasi per klaster (CSV)', detail.to_csv(index=False), 'evaluasi_klaster.csv', 'text/csv', on_click='ignore')
+    cluster = st.selectbox('Lihat distribusi rating klaster', [r['id'] for r in source], key='saved-cluster')
+    row = next(r for r in source if r['id'] == cluster)
+    ratings = pd.DataFrame({'Rating': [f'Bintang {i}' for i in range(1, 6)], 'Jumlah': row['ratings']})
+    st.bar_chart(ratings, x='Rating', y='Jumlah', height=170)
+    st.caption('Rating berasal dari kolom bintang asli. Bukan label sentimen. Silhouette negatif menghitung anggota dengan koefisien di bawah nol.')
+
+
+def show_ratings(df, kept, columns):
+    name = next((columns[key] for key in ('rating', 'bintang', 'score', 'skor') if key in columns), None)
+    if name is None:
+        return
+    valid = pd.to_numeric(df[name], errors='coerce')
+    valid = valid.where(valid.isin(range(1, 6)))
+    before = valid.value_counts().reindex(range(1, 6), fill_value=0)
+    after = valid.loc[kept].value_counts().reindex(range(1, 6), fill_value=0)
+    with st.expander('Rating pada CSV yang dibuka'):
+        counts = pd.DataFrame({'Rating': range(1, 6), 'Semua baris': before.tolist(), 'Baris dipakai': after.tolist()})
+        st.bar_chart(counts.assign(Rating=counts['Rating'].astype(str)), x='Rating', y=['Semua baris', 'Baris dipakai'], stack=False, height=165)
+        st.dataframe(counts, hide_index=True)
+        st.caption(f'Rating kosong atau bukan bilangan bulat 1–5: {int(valid.isna().sum())} baris. Bintang bukan label sentimen.')
+
+
+def show_saved_labels(df, columns):
+    label = df[columns['cluster_id']].fillna('').str.strip()
+    keep = label.str.fullmatch(r'(?:0|[1-9][0-9]{0,3})')
+    st.subheader('Distribusi label dari CSV')
+    st.caption('Klaster diambil apa adanya, bukan hasil hitung ulang. Tidak ada WCSS atau Silhouette resmi dari file ini saja.')
+    if not keep.all():
+        st.warning(f'{int((~keep).sum())} baris dengan ID klaster tidak valid tidak dimasukkan.')
+    if not keep.any():
+        st.error('Tidak ada ID klaster bilangan bulat nonnegatif yang valid.')
+        return
+    labels = label[keep].astype(int)
+    counts = labels.value_counts().sort_index()
+    if len(counts) > 40:
+        st.error('Pratinjau label dibatasi 40 klaster berbeda.')
+        return
+    table = pd.DataFrame({'Klaster CSV': counts.index, 'Jumlah ulasan': counts.values})
+    table['Persentase (%)'] = table['Jumlah ulasan'] / len(labels) * 100
+    st.bar_chart(table.assign(**{'Klaster CSV': table['Klaster CSV'].astype(str)}), x='Klaster CSV', y='Jumlah ulasan')
+    st.dataframe(table, hide_index=True)
+    show_ratings(df, labels.index.tolist(), columns)
+    st.download_button('Unduh distribusi label (CSV)', table.to_csv(index=False), 'distribusi_label.csv', 'text/csv', on_click='ignore')
 
 
 def show_exploration():
-    st.header("Eksplorasi CSV")
-    st.caption("Hasil berasal dari file yang diunggah dan memakai preprocessing sederhana, bukan metode atau hasil skripsi.")
-    uploaded = st.file_uploader("Unggah CSV ulasan", type=["csv"], help="UTF-8, pemisah koma; maksimal 2 MB, 6.500 baris, 40 kolom, dan 8.000 karakter per sel.")
-    if uploaded is None:
-        st.info("Unggah CSV dengan kolom teks seperti ulasan, review, atau teks. Jangan unggah data pribadi.")
+    st.header('Eksplorasi CSV')
+    st.caption('Percobaan terpisah. CSV mentah mengikuti urutan skripsi dengan Sastrawi. Hasil baru tidak mengganti Hasil Skripsi.')
+    st.warning('Pakai demo atau CSV tanpa data pribadi. Jangan unggah ulasan penelitian ke layanan publik. Untuk berkas asli, jalankan secara lokal.')
+    demo = st.toggle('Pakai CSV demo sintetis')
+    uploaded = None if demo else st.file_uploader('Unggah CSV ulasan', type=['csv'], help='UTF-8, pemisah koma; 2 MB, 6.500 baris, 40 kolom, 8.000 karakter per sel.')
+    slot = 'preprocessing-session'
+    if demo:
+        content = DEMO
+    elif uploaded is None:
+        st.session_state.pop(slot, None)
         return
-
+    else:
+        content = uploaded.read(MAX_UPLOAD_BYTES + 1)
+    # Guard processing after receipt; use non-sensitive inputs on public hosting.
     try:
-        df = read_csv(uploaded)
+        df = read_csv(io.BytesIO(content))
     except ValueError as exc:
+        st.session_state.pop(slot, None)
         st.error(str(exc))
         return
 
-    st.write("### 1. Data Mentah")
-    st.write(f"{len(df)} baris, {len(df.columns)} kolom.")
-    st.dataframe(df.head(), hide_index=True)
+    st.write('### 1. Data masuk')
+    st.caption(f'{fmt(len(df))} baris · {len(df.columns)} kolom. Data akun dan kolom lain tidak ditampilkan atau diekspor.')
+    columns = {name.casefold(): name for name in df.columns}
+    if 'cluster_id' in columns:
+        action = st.radio('CSV sudah punya label', ('Lihat label dari CSV', 'Hitung klaster baru'), key='labeled-action')
+        if action == 'Lihat label dari CSV':
+            st.session_state.pop(slot, None)
+            show_saved_labels(df, columns)
+            return
+    preferred = ('ulasan', 'review', 'teks', 'text', 'content', 'clean_text')
+    default = next((columns[name] for name in preferred if name in columns), df.columns[0])
+    name = st.selectbox('Pilih kolom teks ulasan', list(df.columns), index=list(df.columns).index(default))
+    already_clean = st.radio('Jenis teks', ('Mentah', 'Sudah bersih'), index=int(name.casefold() == 'clean_text'), key='text-mode-' + str(list(df.columns).index(name))) == 'Sudah bersih'
+    text = df[name]
+    st.write('### 2. Preprocessing')
+    if already_clean:
+        st.session_state.pop(slot, None)
+        st.caption('Teks bersih dipakai tanpa stemming atau deduplikasi ulang. Token awal dari teks mentah tidak dapat dipulihkan.')
+        kept = [(i, value) for i, value in enumerate(text) if value is not None and value not in MISSING and value.strip()]
+        stage = pd.DataFrame({'Rekaman': [i + 1 for i, _ in kept], 'Teks bersih': [v for _, v in kept]})
+    else:
+        stamp = (sha256(content).digest(), name)
+        cached = st.session_state.get(slot)
+        if cached is None or cached[0] != stamp:
+            with st.spinner('Memproses teks dengan Sastrawi…'):
+                cached = (stamp, prepare_raw(text))
+            st.session_state[slot] = cached
+        kept, stages, reasons = cached[1]
+        stage = pd.DataFrame(stages, columns=['Rekaman', 'Normalisasi', 'Token awal', 'Setelah stopword', 'Teks bersih', 'Keputusan'])
+        choice = st.selectbox('Lihat contoh tahap', ['Semua', KEPT, *DROPS])
+        if choice != 'Semua':
+            stage = stage.loc[stage['Keputusan'] == choice]
+        st.caption('Huruf kecil, buang tautan/karakter nonhuruf, rapikan spasi, pecah kata, hapus stopword Sastrawi, lalu stemming. Baris dinilai kosong, duplikat, lalu kurang dari dua token secara berurutan.')
+        st.dataframe(pd.DataFrame({'Alasan tidak dipakai': DROPS, 'Jumlah': [reasons[d] for d in DROPS]}), hide_index=True)
+    st.dataframe(stage.head(12), hide_index=True)
+    indices = [i for i, _ in kept]
+    texts = [v for _, v in kept]
+    st.caption(f'{fmt(len(kept))} dipakai · {fmt(len(df) - len(kept))} tidak dipakai. Nomor rekaman dihitung dari 1 setelah header.')
+    show_ratings(df, indices, columns)
+    if not texts:
+        st.error('Pilih kolom yang berisi teks ulasan; tidak ada kata yang dapat dipakai setelah pembersihan.')
+        return
 
-    columns = df.columns.tolist()
-    preferred = ("ulasan", "review", "teks", "text", "content", "clean_text")
-    column_by_name = {name.strip().casefold(): name for name in columns}
-    default_column = next((column_by_name[name] for name in preferred if name in column_by_name), columns[0])
-    kolom = st.selectbox("Pilih kolom teks ulasan", columns, index=columns.index(default_column))
-    teks_asli = df[kolom].fillna("").astype(str)
-    missing = teks_asli.str.strip().str.casefold().isin({"nan", "null", "none", "<na>", "na", "n/a"})
-    teks_asli = teks_asli.mask(missing, "")
-
-    # --- PREPROCESSING ---
-    st.write("### 2. Preprocessing")
-    stopwords = set("yang dan di ke dari pada untuk dengan ini itu ada adalah atau juga tidak bisa akan sangat sudah oleh karena sebagai dalam pada saat".split())
-
-    def preprocess(text):
-        text = text.lower()
-        text = re.sub(r"http\S+|www\S+", "", text)
-        text = text.translate(str.maketrans("", "", string.punctuation))
-        text = re.sub(r"\d+", "", text)
-        tokens = text.split()
-        tokens = [t for t in tokens if t not in stopwords and len(t) > 2]
-        return " ".join(tokens)
-
+    st.write('### 3. TF-IDF dan K-Means')
     vectorizer = TfidfVectorizer(max_features=1000)
-    clean = teks_asli.map(preprocess)
-    has_tokens = clean.map(vectorizer.build_tokenizer()).astype(bool)
-    if not has_tokens.any():
-        st.error("Pilih kolom yang berisi teks ulasan; tidak ada kata yang dapat dipakai setelah pembersihan.")
+    try:
+        matrix = vectorizer.fit_transform(texts).tocsr()
+    except ValueError:
+        st.error('Pilih kolom yang berisi teks ulasan; tidak ada kosakata untuk TF-IDF.')
         return
-
-    X = vectorizer.fit_transform(clean[has_tokens]).tocsr()
-    nonzero = X.getnnz(axis=1) > 0
-    X = X[nonzero]
-    X.sort_indices()
-    clean = clean[has_tokens].iloc[nonzero]
-    result = df.loc[clean.index].copy()
-    preview = pd.DataFrame({"Ulasan": teks_asli.loc[clean.index], "Teks bersih": clean, "Token": clean.str.split()})
-    st.caption(f"{len(df) - len(result)} baris tanpa kata yang dapat dipakai tidak diikutkan.")
-    st.dataframe(preview.head(), hide_index=True)
-
-    # --- RATING CHECK (if rating column exists) ---
-    rating_col = next((c for c in columns if c.strip().casefold() in ("rating", "bintang", "score")), None)
-    if rating_col:
-        st.write("### 3. Distribusi Rating")
-        try:
-            ratings = pd.to_numeric(df.loc[clean.index][rating_col], errors="coerce").dropna().astype(int)
-            rdist = ratings.value_counts().sort_index()
-            rdf = pd.DataFrame({"Rating": [f"Bintang {i}" for i in rdist.index], "Jumlah": rdist.values})
-            st.bar_chart(rdf, x="Rating", y="Jumlah", height=180)
-            st.dataframe(rdf, hide_index=True)
-        except Exception:
-            st.caption(f"Kolom {rating_col} tidak bisa dikonversi ke angka.")
-
-    st.write("### 4. TF-IDF + K-Means")
-    unique_vectors = set()
-    for a, b in zip(X.indptr, X.indptr[1:]):
-        unique_vectors.add((X.indices[a:b].tobytes(), X.data[a:b].round(12).tobytes()))
-        if len(unique_vectors) == 10:
-            break
-    max_k = len(unique_vectors)
+    zero = int((matrix.getnnz(axis=1) == 0).sum())
+    st.caption(f'{fmt(matrix.shape[0])} dokumen × {fmt(matrix.shape[1])} fitur · {fmt(zero)} vektor nol tetap disertakan, sesuai skripsi. scikit-learn {sklearn_version}.')
+    # Count unique sparse vectors on a sorted copy; keep fit input unchanged.
+    ordered = matrix.sorted_indices()
+    max_k = min(6, len({(ordered.indices[a:b].tobytes(), ordered.data[a:b].round(12).tobytes())
+                        for a, b in zip(ordered.indptr, ordered.indptr[1:])}))
     if max_k < 2:
-        st.error("Clustering butuh minimal 2 vektor TF-IDF berbeda. Tambah variasi ulasan atau pilih kolom lain.")
+        st.error('Clustering butuh minimal 2 vektor TF-IDF berbeda. Tambah variasi ulasan.')
         return
-    if max_k == 2:
-        k = 2
-        st.caption("K = 2 karena hanya ada 2 vektor TF-IDF berbeda.")
-    else:
-        k = st.slider("Pilih jumlah klaster (K)", 2, max_k, min(6, max_k))
-
-    kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
-    labels = kmeans.fit_predict(X)
-    counts = pd.Series(labels).value_counts().sort_index()
-    if len(counts) != k:
-        st.error("Jumlah klaster yang terbentuk kurang dari K. Turunkan K atau tambah variasi ulasan.")
-        return
-    st.success(f"Clustering selesai! Total data: {len(result)}, K = {k}")
-
-    st.write("### 5. Evaluasi Klaster")
-    if k == len(result):
-        st.info("Metrik tidak dihitung jika setiap ulasan berada di klaster tersendiri. Turunkan K untuk menghitung metrik.")
-    else:
-        with config_context(working_memory=32):
-            sil = silhouette_score(X, labels)
-        dense = X.toarray()
-        dbi = davies_bouldin_score(dense, labels)
-        ch = calinski_harabasz_score(dense, labels)
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Silhouette Score", f"{sil:.4f}")
-        c2.metric("Davies-Bouldin", f"{dbi:.4f}")
-        c3.metric("Calinski-Harabasz", f"{ch:.1f}")
-        st.caption("Silhouette mendekati 1 berarti pemisahan klaster lebih baik; Davies-Bouldin lebih baik saat lebih kecil.")
-
-    st.write("### 6. Distribusi & Isi Tiap Klaster")
-    distribution = pd.DataFrame({"Klaster": counts.index.astype(str), "Jumlah ulasan": counts.values})
-    st.bar_chart(distribution, x="Klaster", y="Jumlah ulasan", height=220)
-    st.dataframe(distribution, hide_index=True)
+    k = 2 if max_k == 2 else st.slider('Pilih jumlah klaster (K)', 2, max_k, min(3, max_k))
+    with threadpool_limits(limits=1), config_context(working_memory=32):
+        model = KMeans(n_clusters=k, random_state=42, n_init=10).fit(matrix)
+        labels = model.labels_
+        count = pd.Series(labels).value_counts().sort_index()
+        if len(count) != k:
+            st.error('Jumlah klaster yang terbentuk kurang dari K. Turunkan K atau tambah variasi ulasan.')
+            return
+        scores = silhouette_samples(matrix, labels, metric='euclidean') if k < len(kept) else None
+    st.success(f'Clustering selesai! Total data: {len(kept)}, K = {k}')
+    st.subheader('Evaluasi Klaster')
+    a, b = st.columns(2)
+    a.metric('WCSS (inertia)', f'{model.inertia_:.4f}')
+    b.metric('Silhouette (Euclidean)', f'{scores.mean():.4f}' if scores is not None else 'Tidak terdefinisi')
+    if scores is None:
+        st.info('Silhouette tidak dihitung jika setiap ulasan berada di klaster tersendiri.')
+    st.caption('WCSS dan Silhouette menilai pengelompokan, bukan akurasi. Silhouette tiap klaster adalah rata-rata koefisien anggotanya.')
+    grouped = pd.DataFrame({'Klaster': count.index, 'Jumlah ulasan': count.values})
+    grouped['Persentase (%)'] = grouped['Jumlah ulasan'] / len(kept) * 100
+    if scores is not None:
+        grouped['Rata-rata Silhouette'] = pd.Series(scores).groupby(labels).mean().reindex(count.index).to_numpy()
+        grouped['Silhouette negatif'] = pd.Series(scores < 0).groupby(labels).sum().reindex(count.index).to_numpy()
+    st.bar_chart(grouped.assign(Klaster=grouped['Klaster'].astype(str)), x='Klaster', y='Jumlah ulasan', height=200)
+    st.dataframe(grouped, hide_index=True)
     terms = vectorizer.get_feature_names_out()
-    for cluster, count in counts.items():
-        with st.expander(f"Klaster {cluster} · {count} ulasan"):
-            center = kmeans.cluster_centers_[cluster]
-            top = [terms[i] for i in center.argsort()[-10:][::-1] if center[i] > 0]
-            st.write("Kata kunci: " + ", ".join(top))
-            st.dataframe(preview.loc[labels == cluster].head(), hide_index=True)
-
-    for name, values in (("clean_text", clean), ("tokens", preview["Token"]), ("cluster_id", labels)):
-        while name in result:
-            name = f"hasil_{name}"
-        result[name] = values
-    st.download_button("Unduh Hasil Clustering (CSV)", result.to_csv(index=False), "hasil_clustering.csv", "text/csv", on_click="ignore")
+    result = pd.DataFrame({'Rekaman': [i + 1 for i in indices], 'Teks bersih': texts, 'Klaster baru': labels})
+    if scores is not None:
+        result['Silhouette sampel'] = scores
+    for cluster, size in count.items():
+        with st.expander(f'Klaster {cluster} · {size} ulasan'):
+            center = model.cluster_centers_[cluster]
+            top = [terms[i] for i in center.argsort()[-8:][::-1] if center[i] > 0]
+            st.write('Kata berbobot: ' + (', '.join(top) or 'tidak ada'))
+            st.dataframe(result.loc[result['Klaster baru'] == cluster].head(), hide_index=True)
+    # CSV excludes uploaded text and identifiers, including formula-like cells.
+    export = result.drop(columns='Teks bersih')
+    st.download_button('Unduh Hasil Clustering (CSV)', export.to_csv(index=False), 'hasil_clustering.csv', 'text/csv', on_click='ignore')
 
 
 st.set_page_config(page_title="K-Means Ulasan Tokopedia", layout="wide")

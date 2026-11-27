@@ -4,29 +4,530 @@
   "selected_k": 6,
   "status": "provisional",
   "comparison": [
-    {"k": 2, "inertia": 5673.4944119035845, "silhouette": 0.009700915419433496},
-    {"k": 3, "inertia": 5629.92967897984, "silhouette": 0.011025101291224151},
-    {"k": 4, "inertia": 5592.547340876056, "silhouette": 0.011717269175323822},
-    {"k": 5, "inertia": 5540.551016224242, "silhouette": 0.015837009316678405},
-    {"k": 6, "inertia": 5511.642646848187, "silhouette": 0.016275929555052648}
+    {
+      "k": 2,
+      "inertia": 5673.4944119035845,
+      "silhouette": 0.009700915419433496
+    },
+    {
+      "k": 3,
+      "inertia": 5629.92967897984,
+      "silhouette": 0.011025101291224151
+    },
+    {
+      "k": 4,
+      "inertia": 5592.547340876056,
+      "silhouette": 0.011717269175323822
+    },
+    {
+      "k": 5,
+      "inertia": 5540.551016224242,
+      "silhouette": 0.015837009316678405
+    },
+    {
+      "k": 6,
+      "inertia": 5511.642646848187,
+      "silhouette": 0.016275929555052648
+    }
   ],
   "clusters": [
-    {"id": 0, "count": 324, "theme": "Ongkos kirim dan fasilitas kirim gratis"},
-    {"id": 1, "count": 3647, "theme": "Pengalaman belanja umum — campuran"},
-    {"id": 2, "count": 215, "theme": "Apresiasi manfaat dan kemudahan — campuran"},
-    {"id": 3, "count": 669, "theme": "Pengalaman menjalankan aplikasi — campuran"},
-    {"id": 4, "count": 243, "theme": "Persepsi penipuan dan perlindungan pembeli"},
-    {"id": 5, "count": 857, "theme": "Promo, voucher, dan penggunaan diskon"}
+    {
+      "id": 0,
+      "count": 324,
+      "theme": "Ongkos kirim dan fasilitas kirim gratis"
+    },
+    {
+      "id": 1,
+      "count": 3647,
+      "theme": "Pengalaman belanja umum — campuran"
+    },
+    {
+      "id": 2,
+      "count": 215,
+      "theme": "Apresiasi manfaat dan kemudahan — campuran"
+    },
+    {
+      "id": 3,
+      "count": 669,
+      "theme": "Pengalaman menjalankan aplikasi — campuran"
+    },
+    {
+      "id": 4,
+      "count": 243,
+      "theme": "Persepsi penipuan dan perlindungan pembeli"
+    },
+    {
+      "id": 5,
+      "count": 857,
+      "theme": "Promo, voucher, dan penggunaan diskon"
+    }
   ],
   "dropped": [
-    {"stage": "empty_after_stem", "dropped": 31},
-    {"stage": "duplicate_clean_text", "dropped": 129},
-    {"stage": "fewer_than_2_tokens", "dropped": 201}
+    {
+      "stage": "empty_after_stem",
+      "dropped": 31
+    },
+    {
+      "stage": "duplicate_clean_text",
+      "dropped": 129
+    },
+    {
+      "stage": "fewer_than_2_tokens",
+      "dropped": 201
+    }
   ],
-  "rating_raw": {"1": 3785, "2": 440, "3": 357, "4": 235, "5": 1499},
-  "rating_clean": {"1": 3692, "2": 434, "3": 350, "4": 222, "5": 1257},
-  "date_range": {"start": "2026-07-20", "end": "2026-11-05"},
+  "rating_raw": {
+    "1": 3785,
+    "2": 440,
+    "3": 357,
+    "4": 235,
+    "5": 1499
+  },
+  "rating_clean": {
+    "1": 3692,
+    "2": 434,
+    "3": 350,
+    "4": 222,
+    "5": 1257
+  },
+  "date_range": {
+    "start": "2026-07-20",
+    "end": "2026-11-05"
+  },
   "raw_total": 6316,
   "clean_total": 5955,
-  "excluded_total": 361
+  "excluded_total": 361,
+  "run_id": "daffa-p1-b7418526bee6b2ea",
+  "partitions": {
+    "2": [
+      {
+        "id": 0,
+        "count": 1027,
+        "silhouette_mean": 0.04138533202281177,
+        "negative": 0,
+        "ratings": [
+          797,
+          92,
+          52,
+          19,
+          67
+        ],
+        "terms": [
+          "promo",
+          "guna",
+          "baru",
+          "voucher",
+          "ga",
+          "pakai"
+        ]
+      },
+      {
+        "id": 1,
+        "count": 4928,
+        "silhouette_mean": 0.0030978521378447208,
+        "negative": 1280,
+        "ratings": [
+          2895,
+          342,
+          298,
+          203,
+          1190
+        ],
+        "terms": [
+          "aplikasi",
+          "tokopedia",
+          "nya",
+          "banyak",
+          "barang",
+          "belanja"
+        ]
+      }
+    ],
+    "3": [
+      {
+        "id": 0,
+        "count": 928,
+        "silhouette_mean": 0.023043290755649603,
+        "negative": 46,
+        "ratings": [
+          504,
+          31,
+          30,
+          37,
+          326
+        ],
+        "terms": [
+          "aplikasi",
+          "tipu",
+          "bagus",
+          "banyak",
+          "sangat",
+          "nya"
+        ]
+      },
+      {
+        "id": 1,
+        "count": 4087,
+        "silhouette_mean": 0.0010812940664765242,
+        "negative": 1461,
+        "ratings": [
+          2453,
+          314,
+          274,
+          167,
+          879
+        ],
+        "terms": [
+          "tokopedia",
+          "ga",
+          "nya",
+          "gak",
+          "barang",
+          "belanja"
+        ]
+      },
+      {
+        "id": 2,
+        "count": 940,
+        "silhouette_mean": 0.04239473991309301,
+        "negative": 0,
+        "ratings": [
+          735,
+          89,
+          46,
+          18,
+          52
+        ],
+        "terms": [
+          "promo",
+          "guna",
+          "baru",
+          "voucher",
+          "ga",
+          "pakai"
+        ]
+      }
+    ],
+    "4": [
+      {
+        "id": 0,
+        "count": 621,
+        "silhouette_mean": 0.035309982646081164,
+        "negative": 8,
+        "ratings": [
+          463,
+          21,
+          25,
+          11,
+          101
+        ],
+        "terms": [
+          "aplikasi",
+          "tipu",
+          "banyak",
+          "lindung",
+          "tokopedia",
+          "bagus"
+        ]
+      },
+      {
+        "id": 1,
+        "count": 781,
+        "silhouette_mean": 0.04011875973431999,
+        "negative": 0,
+        "ratings": [
+          588,
+          76,
+          42,
+          20,
+          55
+        ],
+        "terms": [
+          "guna",
+          "promo",
+          "baru",
+          "voucher",
+          "gabisa",
+          "pakai"
+        ]
+      },
+      {
+        "id": 2,
+        "count": 3834,
+        "silhouette_mean": 0.0003897953176101508,
+        "negative": 1384,
+        "ratings": [
+          2101,
+          276,
+          239,
+          169,
+          1049
+        ],
+        "terms": [
+          "tokopedia",
+          "nya",
+          "barang",
+          "gak",
+          "belanja",
+          "sangat"
+        ]
+      },
+      {
+        "id": 3,
+        "count": 719,
+        "silhouette_mean": 0.020892367337434964,
+        "negative": 69,
+        "ratings": [
+          540,
+          61,
+          44,
+          22,
+          52
+        ],
+        "terms": [
+          "ga",
+          "ongkir",
+          "gratis",
+          "nya",
+          "promo",
+          "mahal"
+        ]
+      }
+    ],
+    "5": [
+      {
+        "id": 0,
+        "count": 328,
+        "silhouette_mean": 0.06276404699431064,
+        "negative": 0,
+        "ratings": [
+          211,
+          35,
+          30,
+          13,
+          39
+        ],
+        "terms": [
+          "ongkir",
+          "gratis",
+          "mahal",
+          "ongkirnya",
+          "ga",
+          "nya"
+        ]
+      },
+      {
+        "id": 1,
+        "count": 957,
+        "silhouette_mean": 0.036611495881416475,
+        "negative": 36,
+        "ratings": [
+          751,
+          86,
+          47,
+          17,
+          56
+        ],
+        "terms": [
+          "promo",
+          "guna",
+          "baru",
+          "voucher",
+          "ga",
+          "pakai"
+        ]
+      },
+      {
+        "id": 2,
+        "count": 319,
+        "silhouette_mean": 0.07083862291947739,
+        "negative": 0,
+        "ratings": [
+          34,
+          7,
+          9,
+          28,
+          241
+        ],
+        "terms": [
+          "bagus",
+          "sangat",
+          "bantu",
+          "aplikasi",
+          "belanja",
+          "nya"
+        ]
+      },
+      {
+        "id": 3,
+        "count": 4097,
+        "silhouette_mean": -0.0023269075401634314,
+        "negative": 1919,
+        "ratings": [
+          2457,
+          300,
+          264,
+          163,
+          913
+        ],
+        "terms": [
+          "aplikasi",
+          "tokopedia",
+          "nya",
+          "barang",
+          "ga",
+          "belanja"
+        ]
+      },
+      {
+        "id": 4,
+        "count": 254,
+        "silhouette_mean": 0.10087165743664064,
+        "negative": 0,
+        "ratings": [
+          239,
+          6,
+          0,
+          1,
+          8
+        ],
+        "terms": [
+          "tipu",
+          "banyak",
+          "lindung",
+          "aplikasi",
+          "tokopedia",
+          "sarang"
+        ]
+      }
+    ],
+    "6": [
+      {
+        "id": 0,
+        "count": 324,
+        "silhouette_mean": 0.061735292560615725,
+        "negative": 1,
+        "ratings": [
+          205,
+          36,
+          29,
+          14,
+          40
+        ],
+        "terms": [
+          "ongkir",
+          "gratis",
+          "mahal",
+          "ongkirnya",
+          "ga",
+          "nya"
+        ]
+      },
+      {
+        "id": 1,
+        "count": 3647,
+        "silhouette_mean": -0.002971844406408139,
+        "negative": 1737,
+        "ratings": [
+          2051,
+          272,
+          230,
+          165,
+          929
+        ],
+        "terms": [
+          "tokopedia",
+          "nya",
+          "barang",
+          "ga",
+          "gak",
+          "belanja"
+        ]
+      },
+      {
+        "id": 2,
+        "count": 215,
+        "silhouette_mean": 0.08774936348238124,
+        "negative": 0,
+        "ratings": [
+          63,
+          3,
+          7,
+          8,
+          134
+        ],
+        "terms": [
+          "sangat",
+          "bantu",
+          "bagus",
+          "belanja",
+          "aplikasi",
+          "mudah"
+        ]
+      },
+      {
+        "id": 3,
+        "count": 669,
+        "silhouette_mean": 0.016657071269525675,
+        "negative": 96,
+        "ratings": [
+          472,
+          34,
+          41,
+          17,
+          105
+        ],
+        "terms": [
+          "aplikasi",
+          "nya",
+          "gak",
+          "berat",
+          "buka",
+          "belanja"
+        ]
+      },
+      {
+        "id": 4,
+        "count": 243,
+        "silhouette_mean": 0.09772754586655817,
+        "negative": 0,
+        "ratings": [
+          229,
+          6,
+          0,
+          1,
+          7
+        ],
+        "terms": [
+          "tipu",
+          "banyak",
+          "lindung",
+          "aplikasi",
+          "tokopedia",
+          "sarang"
+        ]
+      },
+      {
+        "id": 5,
+        "count": 857,
+        "silhouette_mean": 0.03967532647289525,
+        "negative": 25,
+        "ratings": [
+          672,
+          83,
+          43,
+          17,
+          42
+        ],
+        "terms": [
+          "promo",
+          "guna",
+          "baru",
+          "voucher",
+          "ga",
+          "pakai"
+        ]
+      }
+    ]
+  }
 }

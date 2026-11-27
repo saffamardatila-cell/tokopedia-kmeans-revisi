@@ -1,8 +1,8 @@
 # Clustering Ulasan Tokopedia
 
-**Hasil Skripsi** langsung menampilkan ringkasan agregat: 6.316 ulasan mentah, 5.955 setelah preprocessing, distribusi K = 6, dan perbandingan K = 2–6. Angka di `hasil_skripsi.json` berasal dari keluaran evaluasi, profil klaster, dan catatan preprocessing analisis skripsi, bukan dari `dataset_klaster_k6.csv` atau perhitungan ulang aplikasi. K = 6 hanya skenario visual sementara; Silhouette mendekati nol, jadi pemisahannya lemah. Mode ini tidak memerlukan dataset atau unggahan.
+**Hasil Skripsi** membuka agregat run penelitian tanpa unggahan: rating mentah dan bersih, alasan 361 ulasan tidak dipakai, WCSS, Silhouette, dan evaluasi setiap klaster untuk K = 2–6. K = 6 tetap skenario sementara, bukan keputusan final. Pemilih K hanya mengganti tampilan. Silhouette per klaster adalah rata-rata koefisien anggotanya, bukan akurasi.
 
-**Eksplorasi CSV** menghitung ulang TF-IDF dan K-Means dari CSV yang kamu unggah. Preprocessing-nya sederhana dan berbeda dari yang dipakai untuk skripsi. Gunakan CSV UTF-8 dengan header dan pemisah koma. Pilih kolom teks ulasan, bukan kolom angka/ID. Batasnya 2 MB, 6.500 baris, 40 kolom, dan 8.000 karakter per sel. Jangan unggah data pribadi, terutama jika aplikasinya di-host.
+**Eksplorasi CSV** punya demo sintetis. Untuk teks mentah, tampilkan token awal, hasil penyaringan stopword Sastrawi, stemming, dan alasan baris disimpan atau dikeluarkan. Untuk CSV berkolom `cluster_id`, lihat label yang sudah ada atau pilih hitung ulang terpisah. Teks `clean_text` tidak perlu dibersihkan dua kali. TF-IDF dibatasi 1.000 fitur, K-Means memakai seed 42 dan 10 inisialisasi. Hasil eksperimen baru dapat berbeda antar data atau versi scikit-learn. CSV UTF-8 berkoma, maksimal 2 MB, 6.500 baris, 40 kolom, dan 8.000 karakter per sel. Pakai CSV sintetis untuk demo di web, bukan data pribadi.
 
 ## Jalankan lokal
 
@@ -15,7 +15,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Di Streamlit Community Cloud, pilih Python 3.12 dan `app.py` sebagai entry point; tidak perlu secrets atau dataset. Simpan `hasil_skripsi.json` di samping `app.py`.
+Untuk CSV penelitian, jalankan hanya di komputer sendiri: `DAFFA_ALLOW_PRIVATE_CSV=1 python -m streamlit run app.py --server.address=127.0.0.1`. Di Windows CMD, jalankan `set DAFFA_ALLOW_PRIVATE_CSV=1` sebelum perintah Streamlit. Jangan set opsi ini di Cloud. Pengecekan berkas dikenal dan nama kolom identitas di dasbor publik berjalan setelah unggahan diterima, bukan jaminan penyaringan informasi pribadi dalam teks.
+
+Di Streamlit Community Cloud, gunakan `app.py` sebagai entry point; tidak perlu secrets atau dataset. Simpan `hasil_skripsi.json` dan `preprocessing.py` di samping `app.py`.
 
 ## Tes
 
